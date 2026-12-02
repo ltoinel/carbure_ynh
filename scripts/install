@@ -23,8 +23,10 @@ fi
 # INITIALIZE AND STORE SETTINGS
 #=================================================
 
-ynh_app_setting_set --key=php_memory_limit --value=256M
-ynh_app_setting_set --key=php_upload_max_filesize --value=32M
+php_memory_limit=256M
+php_upload_max_filesize=32M
+ynh_app_setting_set --key=php_memory_limit --value="$php_memory_limit"
+ynh_app_setting_set --key=php_upload_max_filesize --value="$php_upload_max_filesize"
 
 # Daily bank synchronization at a random time between 3:00 and 5:59
 sync_hour=$((RANDOM % 3 + 3))
