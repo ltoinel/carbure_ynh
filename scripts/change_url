@@ -22,7 +22,9 @@ ynh_script_progression "Updating the address of Carbure..."
 # Address given to the mobile apps (QR code) and to the AI agents (OAuth)
 ynh_write_var_in_file --file="$data_dir/conf/prod.ini" --key=public_url --value="https://$domain"
 # The synchronization calls the API on the new domain
-_sync_add
+ynh_config_add --template="sync.sh" --destination="$install_dir/ynh-sync.sh"
+chown "$app:$app" "$install_dir/ynh-sync.sh"
+chmod 750 "$install_dir/ynh-sync.sh"
 
 #=================================================
 # END OF SCRIPT
