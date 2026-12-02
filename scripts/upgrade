@@ -12,7 +12,8 @@ source /usr/share/yunohost/helpers
 #=================================================
 ynh_script_progression "Ensuring downward compatibility..."
 
-_php_settings
+ynh_app_setting_set_default --key=php_memory_limit --value=256M
+ynh_app_setting_set_default --key=php_upload_max_filesize --value=32M
 
 #=================================================
 # DOWNLOAD, CHECK AND UNPACK SOURCE
@@ -21,18 +22,32 @@ ynh_script_progression "Upgrading source files..."
 
 # Keep the woob virtualenv (rebuilt only when needed)
 ynh_setup_source --dest_dir="$install_dir" --full_replace --keep="woob"
-_carbure_layout
+ynh_app_upstream_version > "$install_dir/VERSION"
+# Carbure reads its data in <install_dir>/data
+ln -sfn "$data_dir" "$install_dir/data"
+
+chown -R "$app:www-data" "$install_dir"
+chmod -R u=rwX,g=rX,o= "$install_dir"
+# Bank credentials and secrets: only the app user
+chown -R "$app:$app" "$data_dir"
+chmod -R u=rwX,go= "$data_dir"
+
 _woob_install
 
 #=================================================
-# SYSTEM CONFIGURATION
+# REAPPLY SYSTEM CONFIGURATION
 #=================================================
 ynh_script_progression "Upgrading system configurations related to $app..."
 
 ynh_config_add_phpfpm
-_nginx_http_add
+
+ynh_config_add --template="nginx-http.conf" --destination="/etc/nginx/conf.d/$app-http.conf"
 ynh_config_add_nginx
-_sync_add
+
+ynh_config_add --template="sync.sh" --destination="$install_dir/ynh-sync.sh"
+chown "$app:$app" "$install_dir/ynh-sync.sh"
+chmod 750 "$install_dir/ynh-sync.sh"
+ynh_config_add --template="cron" --destination="/etc/cron.d/$app"
 
 #=================================================
 # DATABASE AND BANK MODULES

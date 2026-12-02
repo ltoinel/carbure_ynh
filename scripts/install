@@ -19,7 +19,18 @@ if ! [[ "$admin" =~ ^[A-Za-z0-9_.@-]{1,20}$ ]]; then
     ynh_die "The login of the Carbure administrator is limited to 20 letters, digits or _ . @ -: choose another YunoHost user"
 fi
 
-_php_settings
+#=================================================
+# INITIALIZE AND STORE SETTINGS
+#=================================================
+
+ynh_app_setting_set --key=php_memory_limit --value=256M
+ynh_app_setting_set --key=php_upload_max_filesize --value=32M
+
+# Daily bank synchronization at a random time between 3:00 and 5:59
+sync_hour=$((RANDOM % 3 + 3))
+sync_minute=$(printf "%02d" $((RANDOM % 60)))
+ynh_app_setting_set --key=sync_hour --value="$sync_hour"
+ynh_app_setting_set --key=sync_minute --value="$sync_minute"
 
 #=================================================
 # DOWNLOAD, CHECK AND UNPACK SOURCE
@@ -27,7 +38,16 @@ _php_settings
 ynh_script_progression "Setting up source files..."
 
 ynh_setup_source --dest_dir="$install_dir"
-_carbure_layout
+ynh_app_upstream_version > "$install_dir/VERSION"
+# Carbure reads its data in <install_dir>/data
+ln -sfn "$data_dir" "$install_dir/data"
+
+chown -R "$app:www-data" "$install_dir"
+chmod -R u=rwX,g=rX,o= "$install_dir"
+# Bank credentials and secrets: only the app user
+chown -R "$app:$app" "$data_dir"
+chmod -R u=rwX,go= "$data_dir"
+
 _woob_install
 
 #=================================================
@@ -36,9 +56,15 @@ _woob_install
 ynh_script_progression "Adding system configurations related to $app..."
 
 ynh_config_add_phpfpm
-_nginx_http_add
+
+# Login rate limit zone, at the http level, used by the NGINX config of the app
+ynh_config_add --template="nginx-http.conf" --destination="/etc/nginx/conf.d/$app-http.conf"
 ynh_config_add_nginx
-_sync_add
+
+ynh_config_add --template="sync.sh" --destination="$install_dir/ynh-sync.sh"
+chown "$app:$app" "$install_dir/ynh-sync.sh"
+chmod 750 "$install_dir/ynh-sync.sh"
+ynh_config_add --template="cron" --destination="/etc/cron.d/$app"
 
 #=================================================
 # INSTALL CARBURE
@@ -63,7 +89,7 @@ sudo --preserve-env=CARBURE_DB_PASSWORD,CARBURE_ADMIN_PASSWORD -u "$app" \
     "php$php_version" "$install_dir/tools/install.php" \
         --db-host=localhost --db-name="$db_name" --db-user="$db_user" \
         --admin="$admin" --email="$admin_mail" --language="$language" --starter \
-        --woob-path="$(woob_command)" --public-url="https://$domain"
+        --woob-path="env HOME=$data_dir/woob $install_dir/woob/bin/woob" --public-url="https://$domain"
 unset CARBURE_DB_PASSWORD CARBURE_ADMIN_PASSWORD
 
 chmod 600 "$data_dir/conf/prod.ini"

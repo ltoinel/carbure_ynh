@@ -10,25 +10,6 @@ woob_version="3.7"
 # Python packages required by some bank modules, that woob does not install itself
 woob_packages="curl_cffi>=0.7 python-jose chompjs schwifty pycryptodomex"
 
-# woob command of Carbure: woob keeps its banks in the data directory
-woob_command() {
-    echo "env HOME=$data_dir/woob $install_dir/woob/bin/woob"
-}
-
-# Carbure reads its data in <install_dir>/data: link it to the data directory
-_carbure_layout() {
-    ynh_app_upstream_version > "$install_dir/VERSION"
-    ln -sfn "$data_dir" "$install_dir/data"
-    mkdir -p "$data_dir"/{conf,logs,cache,woob}
-
-    chown -R "$app:www-data" "$install_dir"
-    # Sources: read-only for nginx and PHP-FPM
-    chmod -R u=rwX,g=rX,o= "$install_dir"
-    chown -R "$app:$app" "$data_dir"
-    # Bank credentials and secrets: only the app user
-    chmod -R u=rwX,go= "$data_dir"
-}
-
 # Build the woob virtualenv, only when woob, its packages or Python changed (slow)
 _woob_install() {
     local wanted
@@ -58,31 +39,4 @@ _woob_update() {
     fi
     ynh_exec_as_app env HOME="$data_dir/woob" "$install_dir/woob/bin/woob" config update < /dev/null \
         || ynh_print_warn "The bank modules of woob could not be updated: update them from the Accounts page of Carbure"
-}
-
-# Daily bank synchronization (cron), at a random time kept in the settings
-_sync_add() {
-    sync_hour=$(ynh_app_setting_get --key=sync_hour)
-    sync_minute=$(ynh_app_setting_get --key=sync_minute)
-    if [ -z "$sync_hour" ]; then
-        sync_hour=$((RANDOM % 3 + 3))
-        sync_minute=$(printf "%02d" $((RANDOM % 60)))
-        ynh_app_setting_set --key=sync_hour --value="$sync_hour"
-        ynh_app_setting_set --key=sync_minute --value="$sync_minute"
-    fi
-    ynh_config_add --template="sync.sh" --destination="$install_dir/ynh-sync.sh"
-    chown "$app:$app" "$install_dir/ynh-sync.sh"
-    chmod 750 "$install_dir/ynh-sync.sh"
-    ynh_config_add --template="cron" --destination="/etc/cron.d/$app"
-}
-
-# http-level nginx settings (login rate limit zone), needed by the domain configuration
-_nginx_http_add() {
-    ynh_config_add --template="nginx-http.conf" --destination="/etc/nginx/conf.d/$app-http.conf"
-}
-
-# PHP settings of Carbure, kept if an admin changed them
-_php_settings() {
-    ynh_app_setting_set_default --key=php_memory_limit --value=256M
-    ynh_app_setting_set_default --key=php_upload_max_filesize --value=32M
 }
